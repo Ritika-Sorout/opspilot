@@ -21,7 +21,12 @@ Every log line is JSON (`ts, service, level, request_id, event, error, latency_m
 | Log triage engine: signature rules → ranked root-cause list + ticket summary, incident store | `triage/` | Built, tested |
 | Guarded auto-remediation (F1, F4, F6, F7 only; dry-run by default, confirmation required, every action logged) | `remediation/` | Built, tested |
 | Runbooks RB-01–RB-08, one per fault | `runbooks/` | Written |
-| Tests: smoke test, fault/f3–f4 suite, triage/remediation suite | `tests/` | Passing locally (see below) |
+| Cascade root-cause ranker (Hawkes-style outgoing excitation over error-event streams) + live hook into OpsPilot logs | `cascade/` | Built, tested |
+| Incident report generator — one self-contained HTML page (ranked causes, cascade ranking, error timeline) | `triage/report.py` | Built, tested |
+| Local triage benchmark (8 fixtures × 5 trials) with methodology note | `benchmarks/` | Run — see below |
+| Postmortems PM-01–PM-03 (F4, F1, F5) | `postmortems/` | Written |
+| GitHub Actions CI (all test suites on every push) | `.github/workflows/ci.yml` | Configured |
+| Tests: smoke test, fault/f3–f4 suite, triage/remediation suite, cascade suite | `tests/` | Passing locally (see below) |
 
 Per-week build notes: `docs/WEEK1.md`, `docs/WEEK2.md`, `docs/WEEK3.md`.
 
@@ -60,6 +65,8 @@ Week 1 smoke test:  PASS — /health x4, POST /order confirmed, stock 100->98,
 Week 2 suite:       PASS — 43 checks (fault scripts parse + dry-run, F3/F4 live)
 Week 3 suite:       PASS — 54 checks; triage top-1 8/8 and top-3 8/8 on
                     per-fault log fixtures, plus a live F4 check on real logs
+Cascade suite:      PASS — known-origin synthetic cascades ranked correctly
+Local benchmark:    top-1 8/8, top-3 8/8 (benchmarks/results.csv)
 ```
 
 Re-run:
@@ -70,19 +77,24 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pgserver
 .venv/bin/python -m tests.test_week3
 ```
 
-## Benchmarks (Week 5 — not done yet)
+## Benchmarks
 
-To be measured on EC2, 5 trials per fault, medians reported with raw runs:
-time to detect (injection → alarm), time to root cause (manual vs triage),
-recovery time (manual vs automated), triage top-1/top-3 on the live system.
-This section stays empty until those runs exist — no placeholder numbers.
+**Local (done):** `benchmarks/results.csv` — triage accuracy and runtime
+on the 8 per-fault log fixtures, 5 trials each (top-1 8/8, top-3 8/8).
+Scope and limits are stated in `benchmarks/methodology.md`.
+
+**EC2 / Week 5 (not done yet):** to be measured on the live system,
+5 trials per fault, medians reported with raw runs: time to detect
+(injection → alarm), time to root cause (manual vs triage), recovery
+time (manual vs automated). Those numbers stay absent until the runs
+exist — no placeholder numbers.
 
 ## Limitations
 
 - `docker compose up` and the CloudWatch alarms have **not yet been run on EC2** — everything above was verified locally without Docker (real Postgres via `pgserver`, real services). The EC2 run is the next step.
 - Triage accuracy above is on synthetic per-fault log fixtures plus one live F4 check, not yet on the full live system.
 - No auth, no TLS, no real payments. Only the gateway port is published; restrict it with a security group.
-- CascadeRCA (Hawkes-process root-cause ranking, evaluated on RCAEval) is planned as a separate module and is not in this repo yet.
+- `cascade/` is a lightweight Hawkes-style ranker and a live hook into OpsPilot's own logs. The full offline CascadeRCA evaluation on the RCAEval RE1-OB benchmark (125 cases, against a reproduced baseline) is **not** done and is not claimed anywhere in this repo.
 
 ## Layout
 
@@ -92,11 +104,12 @@ db/   init.sql (schema + seed stock)
 traffic/  load generator
 faults/  inject_*.sh / revert_*.sh, signatures.md
 monitoring/  CloudWatch agent config, create_alarms.py
-triage/  parser, rules.yaml, analyze CLI, incident store
+triage/  parser, rules.yaml, analyze CLI, incident store, HTML report
 remediation/  guarded auto-fix
+cascade/  Hawkes-style cascade root-cause ranker
 runbooks/  RB-01..RB-08
-postmortems/  (Week 5)
-benchmarks/  (Week 5)
-tests/  smoke + week suites
+postmortems/  PM-01..PM-03
+benchmarks/  local benchmark + methodology (EC2 benchmarks pending)
+tests/  smoke + week suites + cascade suite
 docs/  per-week build notes
 ```

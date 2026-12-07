@@ -1,0 +1,22 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt pgserver
+      - name: Week 1 smoke test
+        run: python -m tests.smoke_test
+      - name: Week 2 fault suite
+        run: python -m tests.test_week2
+      - name: Week 3 triage suite
+        run: python -m tests.test_week3
+      - name: Cascade ranker tests
+        run: python -m tests.test_cascade
+      - name: Shell syntax check
+        run: bash -n faults/*.sh

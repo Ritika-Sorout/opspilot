@@ -1,0 +1,9 @@
+fault,expected_service,top1_fault,top1_service,top3_hit,confidence,median_triage_ms
+F1,inventory,F1,inventory,True,0.77,0.12
+F2,inventory,F2,inventory,True,0.50,0.07
+F3,payments,F3,payments,True,1.00,0.10
+F4,inventory,F4,inventory,True,1.00,0.11
+F5,orders,F5,orders,True,1.00,0.09
+F6,gateway,F6,gateway,True,0.50,0.03
+F7,orders,F7,orders,True,1.00,0.08
+F8,inventory,F8,inventory,True,1.00,0.11

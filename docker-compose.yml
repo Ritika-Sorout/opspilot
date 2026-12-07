@@ -1,0 +1,94 @@
+# OpsPilot — Week 1 (spec section 1)
+# Four services + Postgres. One small EC2 Linux instance, Docker Compose.
+# No Kubernetes (spec section 0: plain Linux host, closer to the JD).
+#
+# Run:  docker compose up --build
+# Done when: you can place orders end to end and trace one request_id
+# across all four services' logs (see README.md "Pass check").
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: opspilot
+      POSTGRES_PASSWORD: opspilot
+      POSTGRES_DB: opspilot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opspilot -d opspilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  gateway:
+    build: .
+    command: uvicorn app.gateway.main:app --host 0.0.0.0 --port 8000
+    environment:
+      ORDERS_URL: http://orders:8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      - orders
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  orders:
+    build: .
+    command: uvicorn app.orders.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql://opspilot:opspilot@db:5432/opspilot
+      INVENTORY_URL: http://inventory:8000
+      PAYMENTS_URL: http://payments:8000
+    depends_on:
+      db:
+        condition: service_healthy
+      inventory:
+        condition: service_started
+      payments:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  inventory:
+    build: .
+    command: uvicorn app.inventory.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql://opspilot:opspilot@db:5432/opspilot
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  payments:
+    build: .
+    command: uvicorn app.payments.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql://opspilot:opspilot@db:5432/opspilot
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+volumes:
+  pgdata:

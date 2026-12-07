@@ -1,0 +1,89 @@
+# OpsPilot Week 3 — triage rules (spec §4)
+# One rule per fault F1–F8. Each rule maps a log signature to the
+# suspected fault, the suspected service and its runbook.
+# Source: ../opspilot-week2/faults/signatures.md — the signatures the
+# spec and the Week 1 code predict. Correct a pattern here if the first
+# live EC2 run shows a different signature; do not edit the runbooks
+# to match a stale pattern.
+# Matching: case-insensitive substring match against the log line's
+# event + error text (and, for non-JSON Compose output, the raw line).
+# Latency rules (F2, F8) have no error pattern: they fire on the
+# latency statistics in triage/parser.py instead.
+
+- fault: F1
+  service: inventory
+  runbook: RB-01
+  kind: error
+  patterns:
+    - "No space left on device"
+    - "could not extend file"
+    - "no space left"
+  note: "Postgres write errors; orders reserve_failed follows inventory."
+
+- fault: F2
+  service: inventory
+  runbook: RB-02
+  kind: latency_no_errors
+  latency_ms_min: 1000
+  note: "Latency climbs on every service with NO error lines — resource saturation, not a broken dependency. Hottest service by mean latency is the suspect."
+
+- fault: F3
+  service: payments
+  runbook: RB-03
+  kind: error
+  patterns:
+    - "fault_f3_memory_growth"
+    - "Out of memory"
+    - "OOMKilled"
+  note: "Payments memory climbs per charge, then the container restarts."
+
+- fault: F4
+  service: inventory
+  runbook: RB-04
+  kind: error
+  patterns:
+    - "too many clients already"
+    - "too many connections"
+    - "fault_f4_connection_leaked"
+  note: "Inventory leaks one Postgres connection per /reserve until the pool is exhausted."
+
+- fault: F5
+  service: orders
+  runbook: RB-05
+  kind: error
+  patterns:
+    - "Name or service not known"
+    - "ConnectTimeout"
+    - "could not resolve"
+  events:
+    - "charge_failed"
+  note: "Orders cannot reach payments; payments logs go quiet — no charge_received at all. That silence is the tell."
+
+- fault: F6
+  service: gateway
+  runbook: RB-06
+  kind: error
+  patterns:
+    - "port is already allocated"
+    - "Bind for 0.0.0.0:8000 failed"
+  note: "No app logs at all — the gateway never starts. The signal is in the Compose output."
+
+- fault: F7
+  service: orders
+  runbook: RB-07
+  kind: error
+  patterns:
+    - "could not translate host name"
+    - "db-wrong"
+    - "connection refused"
+  note: "Orders only — inventory and payments stay healthy, so it is orders' config, not the database."
+
+- fault: F8
+  service: inventory
+  runbook: RB-08
+  kind: latency_with_timeouts
+  latency_ms_min: 300
+  patterns:
+    - "timeout"
+    - "timed out"
+  note: "Intermittent timeouts + latency ~300 ms above baseline. Loss is random, so expect partial, not total, failure."

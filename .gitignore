@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.smoke-*.log
+.test-*.log
+faults/runs/*.log
+faults/runs/*.injected
+faults/runs/*.pid
+*.db
+.env
